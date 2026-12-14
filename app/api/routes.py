@@ -177,7 +177,7 @@ def search_cases(
         .where(
             search_vector.op("@@")(search_query)
         )
-        .order_by(rank.desc())
+        .order_by(rank.desc(), Case.id.asc())
         .offset(offset)
         .limit(limit)
     )
