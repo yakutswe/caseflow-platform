@@ -2,6 +2,7 @@
 
 import os
 from collections.abc import Generator
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import create_engine, text
@@ -9,6 +10,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
+from app.models import Court
 from tests.database_safety import (
     UnsafeTestDatabaseError,
     validate_test_database_url,
@@ -74,3 +76,22 @@ def db_session(
         finally:
             if transaction.is_active:
                 transaction.rollback()
+
+
+@pytest.fixture
+def court(db_session: Session) -> Court:
+    """Create an independent court for each test."""
+
+    identifier = uuid4().hex
+
+    court_record = Court(
+        name=f"Test Court {identifier}",
+        abbreviation=f"TC-{identifier}",
+        jurisdiction="US",
+        level="test",
+    )
+
+    db_session.add(court_record)
+    db_session.flush()
+
+    return court_record
