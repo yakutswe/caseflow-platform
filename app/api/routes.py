@@ -56,9 +56,6 @@ def create_case(
             detail=message,
         )
 
-    db.refresh(case)
-
-    return case
 
 
 @router.get(
