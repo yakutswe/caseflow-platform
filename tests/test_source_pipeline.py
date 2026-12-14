@@ -281,3 +281,70 @@ def test_source_fetch_failure_marks_job_failed(
     assert job.source_name == "FailingSource"
     assert job.created_count == 0
     assert job.finished_at is not None
+
+def test_database_failure_does_not_block_next_record(
+    db_session: Session,
+    source_record: dict[str, Any],
+    existing_job_ids: set[int],
+) -> None:
+    """A database write failure must not interrupt valid records."""
+
+    identifier = uuid4().hex
+
+    first_record = source_record.copy()
+    invalid_record = {
+        **source_record,
+        "external_id": f"pytest-invalid-{identifier}",
+        "case_name": "X" * 501,
+        "opinion_text": f"Invalid opinion {identifier}.",
+    }
+
+    last_record = {
+        **source_record,
+        "external_id": f"pytest-last-{identifier}",
+        "case_name": "Final Valid Case",
+        "opinion_text": f"Final opinion {identifier}.",
+    }
+
+    source = StubSource(
+        [first_record, invalid_record, last_record]
+    )
+
+    results = ingest_source(db_session, source)
+
+    assert len(results) == 3
+
+    assert [result["status"] for result in results] == [
+        "created",
+        "failed",
+        "created",
+    ]
+
+    assert results[1]["external_id"] == invalid_record["external_id"]
+
+    job = get_new_job(db_session, existing_job_ids)
+
+    assert job.status == "completed_with_errors"
+    assert job.fetched_count == 3
+    assert job.created_count == 2
+    assert job.failed_count == 1
+    assert job.updated_count == 0
+    assert job.duplicate_count == 0
+    assert job.finished_at is not None
+
+    statement = select(Case.external_id).where(
+        Case.external_id.in_(
+            [
+                first_record["external_id"],
+                invalid_record["external_id"],
+                last_record["external_id"],
+            ]
+        )
+    )
+
+    stored_ids = set(db_session.scalars(statement))
+
+    assert stored_ids == {
+        first_record["external_id"],
+        last_record["external_id"],
+    }

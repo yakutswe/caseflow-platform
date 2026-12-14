@@ -1,3 +1,5 @@
+"""Source ingestion pipeline with record-level failure recovery."""
+
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -9,6 +11,8 @@ from ingestion.sources.base import LegalSource
 
 
 def parse_date(value: str | None) -> date | None:
+    """Parse supported date formats."""
+
     if value is None:
         return None
 
@@ -31,6 +35,8 @@ def ingest_source(
     *,
     min_expected_records: int = 1,
 ) -> list[dict[str, Any]]:
+    """Ingest source records while isolating record failures."""
+
     job = IngestionJob(
         source_name=source.__class__.__name__,
         status="running",
@@ -42,13 +48,18 @@ def ingest_source(
 
     results: list[dict[str, Any]] = []
 
+    fetched_count = 0
+    created_count = 0
+    updated_count = 0
+    duplicate_count = 0
+    failed_count = 0
+
     try:
         raw_records = source.fetch()
+        fetched_count = len(raw_records)
 
-        job.fetched_count = len(raw_records)
-
-        # Detect silent scraper failure
-        if len(raw_records) < min_expected_records:
+        if fetched_count < min_expected_records:
+            job.fetched_count = fetched_count
             job.status = "suspicious"
             job.finished_at = datetime.now(UTC)
 
@@ -56,7 +67,7 @@ def ingest_source(
 
             raise RuntimeError(
                 f"Suspiciously low record count: "
-                f"{len(raw_records)} < {min_expected_records}"
+                f"{fetched_count} < {min_expected_records}"
             )
 
         for record in raw_records:
@@ -76,19 +87,10 @@ def ingest_source(
                     source_url=record["source_url"],
                 )
 
-                results.append(result)
-
-                if result["status"] == "created":
-                    job.created_count += 1
-
-                elif result["status"] == "updated":
-                    job.updated_count += 1
-
-                elif result["status"] == "duplicate":
-                    job.duplicate_count += 1
-
             except Exception as exc:
-                job.failed_count += 1
+                db.rollback()
+
+                failed_count += 1
 
                 results.append(
                     {
@@ -100,10 +102,30 @@ def ingest_source(
                     }
                 )
 
-        if job.failed_count == 0:
-            job.status = "completed"
-        else:
-            job.status = "completed_with_errors"
+                continue
+
+            results.append(result)
+
+            if result["status"] == "created":
+                created_count += 1
+
+            elif result["status"] == "updated":
+                updated_count += 1
+
+            elif result["status"] == "duplicate":
+                duplicate_count += 1
+
+        job.fetched_count = fetched_count
+        job.created_count = created_count
+        job.updated_count = updated_count
+        job.duplicate_count = duplicate_count
+        job.failed_count = failed_count
+
+        job.status = (
+            "completed"
+            if failed_count == 0
+            else "completed_with_errors"
+        )
 
         job.finished_at = datetime.now(UTC)
 
@@ -111,17 +133,18 @@ def ingest_source(
 
         return results
 
-    except RuntimeError:
-        # Preserve "suspicious" if already set.
+    except Exception:
+        db.rollback()
+
         if job.status != "suspicious":
             job.status = "failed"
+            job.fetched_count = fetched_count
+            job.created_count = created_count
+            job.updated_count = updated_count
+            job.duplicate_count = duplicate_count
+            job.failed_count = failed_count
             job.finished_at = datetime.now(UTC)
+
             db.commit()
 
-        raise
-
-    except Exception:
-        job.status = "failed"
-        job.finished_at = datetime.now(UTC)
-        db.commit()
         raise
