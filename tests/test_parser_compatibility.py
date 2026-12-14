@@ -8,7 +8,6 @@ from pypdf.errors import PdfReadError
 from ingestion.parsers.pdf_parser import extract_pdf_text
 from ingestion.sources.html_legal_source import HtmlLegalSource
 
-
 PDF = Path(__file__).parent / "fixtures" / "caseflow-opinion.pdf"
 
 URL = "https://example.com/cases"

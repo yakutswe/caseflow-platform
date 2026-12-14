@@ -1,17 +1,14 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
-from sqlalchemy.exc import IntegrityError
-from app.schemas.citation import CitationRead
-from app.schemas.search import SearchResult
 
 from app.db.deps import get_db
 from app.models import Case, Citation, Court
-from app.schemas.citation import CitationRead
 from app.schemas.case import CaseCreate, CaseRead
+from app.schemas.citation import CitationRead
 from app.schemas.court import CourtCreate, CourtRead
+from app.schemas.search import SearchResult
 from app.services.case_service import CaseService
-
 
 router = APIRouter()
 

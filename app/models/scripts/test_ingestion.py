@@ -3,7 +3,6 @@ from datetime import date
 from app.db.session import SessionLocal
 from ingestion.pipelines.case_pipeline import ingest_case
 
-
 db = SessionLocal()
 
 try:

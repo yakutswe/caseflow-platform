@@ -1,5 +1,4 @@
 import time
-
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 from urllib.parse import urljoin

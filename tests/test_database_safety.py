@@ -7,7 +7,6 @@ from tests.database_safety import (
     validate_test_database_url,
 )
 
-
 VALID_URL = (
     "postgresql+psycopg://"
     "caseflow_test@127.0.0.1:5547/caseflow_test"
