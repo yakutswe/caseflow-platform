@@ -1,110 +1,60 @@
-
 name: CaseFlow CI
 
 on:
   push:
-    branches:
-      - main
-
+    branches: [main]
   pull_request:
-    branches:
-      - main
+    branches: [main]
+
+permissions:
+  contents: read
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     services:
       postgres:
         image: postgres:17
         env:
-          POSTGRES_USER: caseflow
-          POSTGRES_PASSWORD: caseflow
-          POSTGRES_DB: caseflow
+          POSTGRES_USER: caseflow_test
+          POSTGRES_PASSWORD: caseflow_test_ci
+          POSTGRES_DB: caseflow_test
         ports:
-          - 5432:5432
+          - 5547:5432
         options: >-
-          --health-cmd "pg_isready -U caseflow -d caseflow"
+          --health-cmd "pg_isready -U caseflow_test -d caseflow_test"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
 
     env:
-      DATABASE_URL: postgresql+psycopg://caseflow:caseflow@localhost:5432/caseflow
+      DATABASE_URL: postgresql+psycopg://caseflow_test@127.0.0.1:5547/caseflow_test
+      TEST_DATABASE_URL: postgresql+psycopg://caseflow_test@127.0.0.1:5547/caseflow_test
+      PGPASSWORD: caseflow_test_ci
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.14"
+          cache: pip
 
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential
-
-      - name: Install Python dependencies
+      - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          python -m pip install -r requirements.txt
+          python -m pip check
 
-      - name: Run migrations
+      - name: Run database migrations
         run: |
-          alembic upgrade head
+          python -m alembic upgrade head
+          python -m alembic check
 
-      - name: Seed test database
+      - name: Run regression tests
         run: |
-          python - <<'PY'
-          import hashlib
-
-          from app.db.session import SessionLocal
-          from app.models import Case, Court
-
-          db = SessionLocal()
-
-          if db.get(Court, 1) is None:
-              db.add(
-                  Court(
-                      id=1,
-                      name="Supreme Court of the United States",
-                      abbreviation="SCOTUS",
-                      jurisdiction="US",
-                      level="supreme",
-                  )
-              )
-              db.commit()
-
-          if db.get(Case, 36) is None:
-              opinion = (
-                  "This test opinion discusses standing "
-                  "and Article III standing."
-              )
-
-              case_hash = hashlib.sha256(
-                  opinion.encode("utf-8")
-              ).hexdigest()
-
-              db.add(
-                  Case(
-                      id=36,
-                      external_id="ci-case-36",
-                      case_name="Allen v. Milligan",
-                      court_id=1,
-                      decision_date=None,
-                      docket_number="CI-36",
-                      opinion_text=opinion,
-                      source_url="https://example.com/ci-case-36",
-                      content_hash=case_hash,
-                  )
-              )
-              db.commit()
-
-          db.close()
-          PY
-
-      - name: Run tests
-        run: |
-          python -m pytest tests -v --tb=short
+          python -m pytest tests -q -W error --tb=short
