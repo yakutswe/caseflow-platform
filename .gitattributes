@@ -1,0 +1,2 @@
+# Preserve binary PDF test fixtures
+tests/fixtures/*.pdf binary

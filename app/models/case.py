@@ -1,7 +1,16 @@
 from datetime import date, datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Date, DateTime, ForeignKey, String, Text, func
+from sqlalchemy import (
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    func,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -12,6 +21,14 @@ if TYPE_CHECKING:
 
 class Case(Base):
     __tablename__ = "cases"
+
+    __table_args__ = (
+        Index(
+            "ix_cases_opinion_fts",
+            text("to_tsvector('english'::regconfig, opinion_text)"),
+            postgresql_using="gin",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
 

@@ -1,6 +1,7 @@
+from typing import Any
+
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from typing import Any
 
 from app.models import Case, Court
 from app.repositories.case_repository import CaseRepository

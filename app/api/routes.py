@@ -1,17 +1,18 @@
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
-from sqlalchemy.exc import IntegrityError
-from app.schemas.citation import CitationRead
-from app.schemas.search import SearchResult
 
 from app.db.deps import get_db
 from app.models import Case, Citation, Court
-from app.schemas.citation import CitationRead
 from app.schemas.case import CaseCreate, CaseRead
+from app.schemas.citation import CitationRead
 from app.schemas.court import CourtCreate, CourtRead
+from app.schemas.search import SearchResult
 from app.services.case_service import CaseService
 
+DbSession = Annotated[Session, Depends(get_db)]
 
 router = APIRouter()
 
@@ -19,7 +20,7 @@ router = APIRouter()
 @router.post("/courts", response_model=CourtRead)
 def create_court(
     payload: CourtCreate,
-    db: Session = Depends(get_db),
+    db: DbSession,
 ):
     court = Court(**payload.model_dump())
 
@@ -36,7 +37,7 @@ def create_court(
 )
 def create_case(
     payload: CaseCreate,
-    db: Session = Depends(get_db),
+    db: DbSession,
 ):
     service = CaseService(db)
 
@@ -56,9 +57,6 @@ def create_case(
             detail=message,
         )
 
-    db.refresh(case)
-
-    return case
 
 
 @router.get(
@@ -67,7 +65,7 @@ def create_case(
 )
 def get_case_citations(
     case_id: int,
-    db: Session = Depends(get_db),
+    db: DbSession,
 ):
     case = db.get(Case, case_id)
 
@@ -97,7 +95,8 @@ def get_top_citations(
         ge=1,
         le=100,
     ),
-    db: Session = Depends(get_db),
+    *,
+    db: DbSession,
 ):
     stmt = (
         select(
@@ -141,7 +140,8 @@ def search_cases(
     q: str = Query(..., min_length=2),
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
-    db: Session = Depends(get_db),
+    *,
+    db: DbSession,
 ):
     search_vector = func.to_tsvector(
         "english",
@@ -177,7 +177,7 @@ def search_cases(
         .where(
             search_vector.op("@@")(search_query)
         )
-        .order_by(rank.desc())
+        .order_by(rank.desc(), Case.id.asc())
         .offset(offset)
         .limit(limit)
     )

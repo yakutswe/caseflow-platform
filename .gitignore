@@ -9,3 +9,11 @@ frontend/**/dist/frontend/caseflow-dashboard/tsconfig.tsbuildinfo
 **/node_modules/
 **/dist/
 **/*.tsbuildinfo
+
+# Testing and code quality artifacts
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+.mypy_cache/
+.ruff_cache/

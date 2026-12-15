@@ -1,14 +1,18 @@
 import time
-
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 from urllib.parse import urljoin
 
 import httpx
 from bs4 import BeautifulSoup
+from pypdf.errors import PyPdfError
 
 from ingestion.parsers.pdf_parser import extract_pdf_text
 from ingestion.sources.http_source import HttpLegalSource
+
+
+class DownloadError(RuntimeError):
+    """A download failed after all retry attempts."""
 
 
 class SupremeCourtSource(HttpLegalSource):
@@ -65,12 +69,12 @@ class SupremeCourtSource(HttpLegalSource):
                     f"Retrying {url} "
                     f"attempt={attempt + 1} "
                     f"after={delay}s "
-                    f"error={exc}"
+                    f"error={type(exc).__name__}"
                 )
 
                 time.sleep(delay)
 
-        raise RuntimeError(
+        raise DownloadError(
             f"Request failed after "
             f"{self.MAX_RETRIES} attempts: {url}"
         ) from last_error
@@ -97,10 +101,10 @@ class SupremeCourtSource(HttpLegalSource):
                 pdf_response.content
             )
 
-        except Exception as exc:
+        except (DownloadError, PyPdfError, httpx.HTTPError) as exc:
             print(
                 f"Failed PDF: {source_url} "
-                f"error={exc}"
+                f"error={type(exc).__name__}"
             )
 
             return None
