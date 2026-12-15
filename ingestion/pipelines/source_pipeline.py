@@ -3,6 +3,7 @@
 from datetime import UTC, date, datetime
 from typing import Any
 
+from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.ingestion_job import IngestionJob
@@ -87,7 +88,7 @@ def ingest_source(
                     source_url=record["source_url"],
                 )
 
-            except Exception as exc:
+            except (KeyError, ValueError, DataError, IntegrityError) as exc:
                 db.rollback()
 
                 failed_count += 1
@@ -98,7 +99,11 @@ def ingest_source(
                         "external_id": record.get(
                             "external_id"
                         ),
-                        "error": str(exc),
+                        "error": (
+                            "Database rejected record"
+                            if isinstance(exc, (DataError, IntegrityError))
+                            else str(exc)
+                        ),
                     }
                 )
 
